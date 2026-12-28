@@ -32,6 +32,10 @@ The app works offline by default. Optional online services are disabled until yo
 
 Android application ID: `com.pixel.player`
 
+## iOS fork
+
+See the [iOS build and testing guide](ios/README.md) for the SwiftUI iOS 27 and UIKit iOS 6.1.6 ports.
+
 ## Public Android build
 
 This repository continues the PixelPlayerOSS codebase as one free, open-source edition. Both Stable and Alpha include all features, including direct audio output and the metadata editor. The Google Play edition is maintained separately. This build does not require Google Play Services and does not include Play billing, Firebase, Cast or Wear OS.

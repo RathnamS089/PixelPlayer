@@ -1,0 +1,36 @@
+name: PixelPlayer
+options:
+  deploymentTarget:
+    iOS: "27.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+targets:
+  PixelPlayer:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - path: Playback
+        includes: ["**/*.swift"]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.pixelplayer.ios
+        INFOPLIST_FILE: Info.plist
+  PixelPlayerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: PixelPlayer
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.pixelplayer.ios.uitests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  PixelPlayer:
+    build:
+      targets:
+        PixelPlayer: all
+    test:
+      targets: [PixelPlayerUITests]
