@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")"
 D=${1:?Provide the UUID of a booted simulator}
-B=org.pixelplayer.legacy.smoke
+B=${PIXELPLAYER_SMOKE_BUNDLE:-org.pixelplayer.legacy.smoke}
 make SDK=iphonesimulator
 app=build/Smoke.app
 ditto build/iphonesimulator/PixelPlayer.app "$app"

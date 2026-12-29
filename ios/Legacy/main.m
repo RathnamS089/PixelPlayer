@@ -177,7 +177,12 @@ static NSString *clockText(NSTimeInterval seconds) {
     repeat = [self button:@"Repeat all" action:@selector(changeLoop) in:panel];
     repeat.backgroundColor = rgb(0x292310);
     repeat.layer.cornerRadius = 17;
-    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(active:) name:UIApplicationDidBecomeActiveNotification object:nil];
+#if TARGET_OS_SIMULATOR
+    NSString *activation = UISceneDidActivateNotification;
+#else
+    NSString *activation = UIApplicationDidBecomeActiveNotification;
+#endif
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(active:) name:activation object:nil];
     [NSTimer scheduledTimerWithTimeInterval:0.4 target:self selector:@selector(update:) userInfo:nil repeats:YES];
     [self scan];
 }
@@ -298,10 +303,14 @@ static NSString *clockText(NSTimeInterval seconds) {
         seek.value = 1;
         [self scrub];
         NSAssert(fabs(audio.currentTime - 1) < 0.1, @"Failed to seek");
-        [self previous];
+        [self togglePlayer];
+        NSAssert(expanded, @"Now Playing did not open");
+        [self swipePrevious:nil];
         NSAssert(audio.playing && [selected isEqual:songs[1]], @"Previous failed");
-        [self forward];
+        [self swipeNext:nil];
         NSAssert(audio.playing && [selected isEqual:songs[0]], @"Next failed");
+        [self swipeDown:nil];
+        NSAssert(!expanded, @"Now Playing did not close");
         [self changeLoop];
         [self audioPlayerDidFinishPlaying:audio successfully:YES];
         NSAssert(audio.playing && [selected isEqual:songs[0]], @"Repeat failed");
@@ -413,15 +422,32 @@ static NSString *clockText(NSTimeInterval seconds) {
 }
 @end
 
+#if TARGET_OS_SIMULATOR
+@interface PlayerScene : UIResponder <UIWindowSceneDelegate>
+@property(nonatomic,strong) UIWindow *window;
+@end
+@implementation PlayerScene
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session
+      options:(UISceneConnectionOptions *)options {
+    if (![scene isKindOfClass:[UIWindowScene class]]) return;
+    self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
+    self.window.rootViewController = [[Player alloc] init];
+    [self.window makeKeyAndVisible];
+}
+@end
+#endif
+
 @interface App : UIResponder <UIApplicationDelegate>
 @property(nonatomic,strong) UIWindow *window;
 @end
 @implementation App
 - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
     [[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayback error:nil];
+#if !TARGET_OS_SIMULATOR
     self.window = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
     self.window.rootViewController = [[Player alloc] init];
     [self.window makeKeyAndVisible];
+#endif
     return YES;
 }
 @end

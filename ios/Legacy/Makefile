@@ -15,5 +15,6 @@ $(BIN): main.m Info.plist Makefile
 ifeq ($(SDK),iphonesimulator)
 	plutil -replace MinimumOSVersion -string 15.0 $(APP)/Info.plist
 	plutil -insert UILaunchScreen -dictionary $(APP)/Info.plist
+	plutil -insert UIApplicationSceneManifest -xml '<dict><key>UISceneConfigurations</key><dict><key>UIWindowSceneSessionRoleApplication</key><array><dict><key>UISceneConfigurationName</key><string>PixelPlayer</string><key>UISceneDelegateClassName</key><string>PlayerScene</string></dict></array></dict></dict>' $(APP)/Info.plist
 	codesign --force --sign - $(APP)
 endif
