@@ -216,6 +216,14 @@ public final class PlaybackStore {
         startTrack(track)
     }
 
+    /// Starts an existing queue entry without rebuilding the queue.
+    func playQueueEntry(at index: Int) {
+        guard queue.indices.contains(index) else { return }
+        errorMessage = nil
+        currentIndex = index
+        startTrack(queue[index])
+    }
+
     /// Plays the library starting at the given index.
     public func playAll(startingAt index: Int = 0) {
         guard !tracks.isEmpty else { return }

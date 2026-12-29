@@ -10,38 +10,58 @@ static NSString *clockText(NSTimeInterval seconds) {
     return [NSString stringWithFormat:@"%d:%02d", (int)seconds/60, (int)seconds%60];
 }
 
-@interface Sleeve : UIView
+@interface Sleeve : UIView {
+    UIImage *cover;
+}
+- (void)loadCoverForPath:(NSString *)path;
 @end
 @implementation Sleeve
+- (void)loadCoverForPath:(NSString *)path {
+    cover = nil;
+    if (path) {
+        AVURLAsset *asset = [AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:path] options:nil];
+        for (AVMetadataItem *item in asset.commonMetadata) {
+            if ([item.commonKey isEqual:AVMetadataCommonKeyArtwork] && item.dataValue) {
+                cover = [UIImage imageWithData:item.dataValue];
+                if (cover) break;
+            }
+        }
+    }
+    [self setNeedsDisplay];
+}
 - (void)drawRect:(CGRect)rect {
+    if (cover && cover.size.width > 0 && cover.size.height > 0) {
+        CGSize bounds = self.bounds.size;
+        CGFloat scale = MAX(bounds.width/cover.size.width, bounds.height/cover.size.height);
+        CGFloat width = cover.size.width*scale, height = cover.size.height*scale;
+        [cover drawInRect:CGRectMake((bounds.width-width)/2,(bounds.height-height)/2,width,height)];
+        return;
+    }
     CGFloat side = self.bounds.size.width;
     CGContextRef c = UIGraphicsGetCurrentContext();
     CGContextScaleCTM(c,side/100,side/100);
-    [rgb(0xc2adff) setFill];
+    [rgb(0x3d3521) setFill];
     UIRectFill(CGRectMake(0,0,100,100));
-    for (int i=0;i<7;i++) {
-        [rgb(i%2 ? 0x36304a : 0x211d31) setFill];
-        CGContextFillEllipseInRect(c,CGRectMake(8+i*4,8+i*4,84-i*8,84-i*8));
-    }
-    [rgb(0xff926b) setFill];
-    CGContextFillEllipseInRect(c,CGRectMake(32,32,36,36));
-    [rgb(0x211d31) setFill];
-    CGContextFillEllipseInRect(c,CGRectMake(46,46,8,8));
-    [rgb(0xc5f990) setFill];
-    for(int i=0;i<5;i++) UIRectFill(CGRectMake(6+i*5,70+abs(i-2)*4,3,24-abs(i-2)*8));
+    [rgb(0xefd184) setFill];
+    CGContextFillEllipseInRect(c,CGRectMake(32,58,16,12));
+    CGContextFillEllipseInRect(c,CGRectMake(57,49,16,12));
+    UIRectFill(CGRectMake(44,34,4,30));
+    UIRectFill(CGRectMake(69,25,4,30));
+    UIRectFill(CGRectMake(44,30,29,7));
 }
 @end
 
 @interface Player : UIViewController <UITableViewDataSource,UITableViewDelegate,AVAudioPlayerDelegate> {
     UITableView *list;
     UILabel *brand,*titleLabel,*detail,*elapsed,*length,*heading,*hint;
-    UIButton *play,*back,*next,*repeat,*refresh;
-    UIView *panel,*art;
+    UIButton *play,*back,*next,*repeat,*refresh,*shuffle,*openPlayer,*closePlayer;
+    UIView *panel;
+    Sleeve *art;
     UISlider *seek;
-    NSArray *songs;
+    NSArray *songs,*shuffleOrder;
     NSString *selected;
     AVAudioPlayer *audio;
-    BOOL loop;
+    BOOL loop,expanded;
 }
 @end
 
@@ -58,7 +78,7 @@ static NSString *clockText(NSTimeInterval seconds) {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
     b.titleLabel.font = [UIFont boldSystemFontOfSize:14];
     [b setTitle:text forState:UIControlStateNormal];
-    [b setTitleColor:rgb(0xc5f990) forState:UIControlStateNormal];
+    [b setTitleColor:rgb(0xefd184) forState:UIControlStateNormal];
     [b setTitleColor:[UIColor whiteColor] forState:UIControlStateHighlighted];
     [b addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
     [parent addSubview:b];
@@ -66,48 +86,67 @@ static NSString *clockText(NSTimeInterval seconds) {
 }
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = rgb(0x15141c);
-    brand = [self label:25 color:0xf6f3ff in:self.view];
-    brand.text = @"PixelPlayer";
+    self.view.backgroundColor = rgb(0x17150d);
+    brand = [self label:34 color:0xefd184 in:self.view];
+    brand.text = @"Library";
     refresh = [self button:@"Rescan" action:@selector(scan) in:self.view];
-    panel = [[UIView alloc] initWithFrame:CGRectZero];
-    panel.backgroundColor = rgb(0x292634);
-    panel.layer.cornerRadius = 20;
-    [self.view addSubview:panel];
-    art = [[Sleeve alloc] initWithFrame:CGRectZero];
-    art.layer.cornerRadius = 12;
-    art.clipsToBounds = YES;
-    art.contentMode = UIViewContentModeRedraw;
-    [panel addSubview:art];
-    detail = [self label:12 color:0xc2adff in:panel];
-    titleLabel = [self label:19 color:0xffffff in:panel];
-    titleLabel.numberOfLines = 2;
-    elapsed = [self label:12 color:0xddd9eb in:panel];
-    length = [self label:12 color:0xddd9eb in:panel];
-    length.textAlignment = NSTextAlignmentRight;
-    seek = [[UISlider alloc] initWithFrame:CGRectZero];
-    seek.minimumTrackTintColor = rgb(0xc5f990);
-    seek.continuous = NO;
-    [seek addTarget:self action:@selector(scrub) forControlEvents:UIControlEventValueChanged];
-    [panel addSubview:seek];
-    back = [self button:@"Prev" action:@selector(previous) in:panel];
-    play = [self button:@"Play" action:@selector(toggle) in:panel];
-    [play setTitleColor:rgb(0x15141c) forState:UIControlStateNormal];
-    play.backgroundColor = rgb(0xc5f990);
-    play.layer.cornerRadius = 22;
-    next = [self button:@"Next" action:@selector(forward) in:panel];
-    heading = [self label:18 color:0xf6f3ff in:self.view];
-    repeat = [self button:@"Repeat all" action:@selector(changeLoop) in:self.view];
+    refresh.backgroundColor = rgb(0x3d3521);
+    refresh.layer.cornerRadius = 18;
+    heading = [self label:13 color:0x17150d in:self.view];
+    heading.text = @"SONGS";
+    heading.textAlignment = NSTextAlignmentCenter;
+    heading.backgroundColor = rgb(0xefd184);
+    heading.layer.cornerRadius = 16;
+    heading.clipsToBounds = YES;
+    shuffle = [self button:@"⤨  Shuffle" action:@selector(toggleShuffle) in:self.view];
+    [shuffle setTitleColor:rgb(0xadd1b5) forState:UIControlStateNormal];
+    shuffle.backgroundColor = rgb(0x2b4836);
+    shuffle.layer.cornerRadius = 17;
     list = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
     list.backgroundColor = [UIColor clearColor];
     list.separatorStyle = UITableViewCellSeparatorStyleNone;
-    list.rowHeight = 54;
+    list.rowHeight = 56;
     list.delegate = self;
     list.dataSource = self;
     [self.view addSubview:list];
-    hint = [self label:15 color:0xc6c2d3 in:self.view];
+    hint = [self label:15 color:0xc2b59a in:self.view];
     hint.numberOfLines = 0;
-    hint.text = @"In iTunes File Sharing, add MP3, M4A or WAV files to PixelPlayer. Then tap Rescan.";
+    hint.text = @"In iTunes File Sharing, add audio to PixelPlayer, then tap Rescan.";
+    panel = [[UIView alloc] initWithFrame:CGRectZero];
+    panel.backgroundColor = rgb(0x4f4205);
+    panel.layer.cornerRadius = 22;
+    [self.view addSubview:panel];
+    art = [[Sleeve alloc] initWithFrame:CGRectZero];
+    art.clipsToBounds = YES;
+    art.contentMode = UIViewContentModeRedraw;
+    [panel addSubview:art];
+    detail = [self label:12 color:0xcdbb83 in:panel];
+    titleLabel = [self label:15 color:0xf5dc9b in:panel];
+    elapsed = [self label:12 color:0xefd184 in:panel];
+    length = [self label:12 color:0xefd184 in:panel];
+    length.textAlignment = NSTextAlignmentRight;
+    seek = [[UISlider alloc] initWithFrame:CGRectZero];
+    seek.minimumTrackTintColor = rgb(0xefd184);
+    seek.maximumTrackTintColor = rgb(0x817040);
+    seek.accessibilityLabel = @"Playback position";
+    seek.continuous = NO;
+    [seek addTarget:self action:@selector(scrub) forControlEvents:UIControlEventValueChanged];
+    [panel addSubview:seek];
+
+    openPlayer = [self button:@"" action:@selector(togglePlayer) in:panel];
+    openPlayer.accessibilityLabel = @"Open Now Playing";
+    closePlayer = [self button:@"⌄   Now Playing" action:@selector(togglePlayer) in:panel];
+    closePlayer.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+    closePlayer.accessibilityLabel = @"Close Now Playing";
+    back = [self button:@"◀" action:@selector(previous) in:panel];
+    back.accessibilityLabel = @"Previous track";
+    play = [self button:@"▶" action:@selector(toggle) in:panel];
+    [play setTitleColor:rgb(0x17150d) forState:UIControlStateNormal];
+    next = [self button:@"▶" action:@selector(forward) in:panel];
+    next.accessibilityLabel = @"Next track";
+    repeat = [self button:@"Repeat all" action:@selector(changeLoop) in:panel];
+    repeat.backgroundColor = rgb(0x292310);
+    repeat.layer.cornerRadius = 17;
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(active:) name:UIApplicationDidBecomeActiveNotification object:nil];
     [NSTimer scheduledTimerWithTimeInterval:0.4 target:self selector:@selector(update:) userInfo:nil repeats:YES];
     [self scan];
@@ -115,25 +154,85 @@ static NSString *clockText(NSTimeInterval seconds) {
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     CGFloat w = self.view.bounds.size.width, h = self.view.bounds.size.height;
-    CGFloat top = h > 700 ? 58 : 6;
-    CGFloat a = h > 700 ? 126 : 76, p = w-28;
-    brand.frame = CGRectMake(18,top,w-114,48);
-    refresh.frame = CGRectMake(w-90,top,80,48);
-    panel.frame = CGRectMake(14,top+56,p,a+120);
-    art.frame = CGRectMake(14,14,a,a);
-    detail.frame = CGRectMake(28+a,a/2-21,p-a-40,20);
-    titleLabel.frame = CGRectMake(28+a,a/2,p-a-40,50);
-    elapsed.frame = CGRectMake(12,a+20,44,36);
-    length.frame = CGRectMake(p-56,a+20,44,36);
-    seek.frame = CGRectMake(57,a+16,p-114,44);
-    back.frame = CGRectMake(10,a+62,p/2-66,44);
-    play.frame = CGRectMake(p/2-50,a+62,100,44);
-    next.frame = CGRectMake(p/2+56,a+62,p/2-66,44);
-    CGFloat y = CGRectGetMaxY(panel.frame)+4;
-    heading.frame = CGRectMake(18,y,w-130,50);
-    repeat.frame = CGRectMake(w-110,y,100,50);
-    list.frame = CGRectMake(0,y+50,w,h-y-50);
-    hint.frame = CGRectMake(18,y+50,w-36,90);
+    CGFloat top = h > 700 ? 58 : 8;
+    CGFloat bottom = h > 700 ? 33 : 8;
+    CGFloat miniTop = h-bottom-62;
+    brand.frame = CGRectMake(16,top,w-100,48);
+    refresh.frame = CGRectMake(w-85,top+5,70,36);
+    heading.frame = CGRectMake(16,top+55,75,32);
+    shuffle.frame = CGRectMake(16,top+99,105,34);
+    list.frame = CGRectMake(9,top+143,w-18,MAX(0,miniTop-top-151));
+    hint.frame = CGRectMake(17,top+99,w-34,72);
+
+    brand.hidden = refresh.hidden = heading.hidden = list.hidden = expanded;
+    hint.hidden = expanded || songs.count > 0;
+    shuffle.hidden = expanded || songs.count == 0;
+    panel.hidden = songs.count == 0;
+    openPlayer.hidden = expanded;
+    closePlayer.hidden = elapsed.hidden = length.hidden = seek.hidden = repeat.hidden = !expanded;
+    if (!expanded) {
+        CGFloat width = w-20;
+        panel.frame = CGRectMake(10,miniTop,width,62);
+        panel.layer.cornerRadius = 22;
+        art.frame = CGRectMake(8,10,42,42);
+        art.layer.cornerRadius = 21;
+        titleLabel.frame = CGRectMake(58,9,width-206,23);
+        detail.frame = CGRectMake(58,32,width-206,18);
+        openPlayer.frame = CGRectMake(0,0,width-143,62);
+        back.frame = CGRectMake(width-138,9,44,44);
+        play.frame = CGRectMake(width-94,9,44,44);
+        next.frame = CGRectMake(width-50,9,44,44);
+        play.backgroundColor = rgb(0xefd184);
+        back.backgroundColor = next.backgroundColor = rgb(0x3a300a);
+        [back setTitleColor:rgb(0xefd184) forState:UIControlStateNormal];
+        [next setTitleColor:rgb(0xefd184) forState:UIControlStateNormal];
+    } else {
+        CGFloat side = MAX(96, MIN(w-36, h-top-bottom-233));
+        CGFloat y = top+48+side;
+        CGFloat controlWidth = (w-52)/3;
+        panel.frame = self.view.bounds;
+        panel.layer.cornerRadius = 0;
+        closePlayer.frame = CGRectMake(18,top,w-36,44);
+        art.frame = CGRectMake((w-side)/2,top+48,side,side);
+        art.layer.cornerRadius = 15;
+        titleLabel.frame = CGRectMake(18,y+10,w-36,26);
+        detail.frame = CGRectMake(18,y+36,w-36,18);
+        seek.frame = CGRectMake(18,y+57,w-36,31);
+        elapsed.frame = CGRectMake(18,y+86,55,18);
+        length.frame = CGRectMake(w-73,y+86,55,18);
+        back.frame = CGRectMake(18,y+112,controlWidth,50);
+        play.frame = CGRectMake(26+controlWidth,y+112,controlWidth,50);
+        next.frame = CGRectMake(34+2*controlWidth,y+112,controlWidth,50);
+        repeat.frame = CGRectMake((w-132)/2,y+171,132,34);
+        back.backgroundColor = next.backgroundColor = rgb(0xefd184);
+        play.backgroundColor = rgb(0xadd1b5);
+        [back setTitleColor:rgb(0x17150d) forState:UIControlStateNormal];
+        [next setTitleColor:rgb(0x17150d) forState:UIControlStateNormal];
+    }
+    back.layer.cornerRadius = next.layer.cornerRadius = expanded ? 25 : 22;
+    play.layer.cornerRadius = expanded ? 16 : 22;
+    titleLabel.font = [UIFont boldSystemFontOfSize:expanded ? 21 : 14];
+}
+- (void)togglePlayer {
+    expanded = !expanded;
+    [self.view setNeedsLayout];
+}
+- (void)rebuildShuffleOrder {
+    NSMutableArray *queue = [NSMutableArray arrayWithArray:songs];
+    for (NSUInteger remaining = queue.count; remaining > 1; remaining--) {
+        [queue exchangeObjectAtIndex:remaining-1 withObjectAtIndex:arc4random_uniform((uint32_t)remaining)];
+    }
+    shuffleOrder = queue;
+}
+- (void)toggleShuffle {
+    if (shuffleOrder) {
+        shuffleOrder = nil;
+        [shuffle setTitle:@"⤨  Shuffle" forState:UIControlStateNormal];
+    } else {
+        [self rebuildShuffleOrder];
+        [shuffle setTitle:@"Shuffle on" forState:UIControlStateNormal];
+        if (shuffleOrder.count) [self start:shuffleOrder[0]];
+    }
 }
 - (void)active:(NSNotification *)note {
     [self scan];
@@ -171,13 +270,15 @@ static NSString *clockText(NSTimeInterval seconds) {
         [audio stop];
         audio = nil;
         selected = songs.count ? songs[0] : nil;
+        [art loadCoverForPath:selected];
         titleLabel.text = selected ? selected.lastPathComponent.stringByDeletingPathExtension : @"Add music";
         detail.text = @"LOCAL FILES";
     }
-    heading.text = [NSString stringWithFormat:@"Library  ·  %lu",(unsigned long)songs.count];
+    if (shuffleOrder) [self rebuildShuffleOrder];
+    if (!songs.count) expanded = NO;
     hint.hidden = songs.count > 0;
     play.enabled = back.enabled = next.enabled = repeat.enabled = songs.count > 0;
-    panel.alpha = songs.count ? 1 : 0.72;
+    [self.view setNeedsLayout];
     [list reloadData];
     [self update:nil];
 }
@@ -189,13 +290,15 @@ static NSString *clockText(NSTimeInterval seconds) {
         elapsed.text = clockText(audio.currentTime);
         length.text = clockText(audio.duration);
     }
-    [play setTitle:audio.playing ? @"Pause" : @"Play" forState:UIControlStateNormal];
+    [play setTitle:audio.playing ? @"Ⅱ" : @"▶" forState:UIControlStateNormal];
+    play.accessibilityLabel = audio.playing ? @"Pause" : @"Play";
 }
 - (void)scrub { audio.currentTime = seek.value; }
 - (void)start:(NSString *)path {
     if (!path) return;
     if (![selected isEqual:path] || !audio) {
         [audio stop];
+        if (![selected isEqual:path]) [art loadCoverForPath:path];
         selected = path;
         audio = [[AVAudioPlayer alloc] initWithContentsOfURL:[NSURL fileURLWithPath:path] error:nil];
         audio.delegate = self;
@@ -214,11 +317,13 @@ static NSString *clockText(NSTimeInterval seconds) {
     } else [self start:selected];
 }
 - (void)step:(NSInteger)delta {
-    NSInteger n = songs.count;
+    NSArray *queue = shuffleOrder ?: songs;
+    NSInteger n = queue.count;
     if (!n) return;
-    NSInteger i = [songs indexOfObject:selected];
+    NSInteger i = [queue indexOfObject:selected];
+    if (i == NSNotFound) i = 0;
     audio.currentTime = 0;
-    [self start:songs[(i+n+delta)%n]];
+    [self start:queue[(i+n+delta)%n]];
 }
 - (void)previous { [self step:-1]; }
 - (void)forward { [self step:1]; }
@@ -236,12 +341,18 @@ static NSString *clockText(NSTimeInterval seconds) {
     UITableViewCell *cell = [table dequeueReusableCellWithIdentifier:@"song"];
     if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"song"];
     NSString *path = songs[index.row];
+    if (!cell.backgroundView) {
+        cell.backgroundView = [[UIView alloc] initWithFrame:CGRectZero];
+        cell.backgroundView.layer.cornerRadius = 16;
+    }
+    BOOL current = [selected isEqual:path] && audio != nil;
+    cell.backgroundView.backgroundColor = rgb(current ? 0x3d3521 : 0x292418);
     cell.backgroundColor = [UIColor clearColor];
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
     cell.textLabel.text = path.lastPathComponent.stringByDeletingPathExtension;
-    cell.textLabel.textColor = [selected isEqual:path] ? rgb(0xc5f990) : rgb(0xf6f3ff);
-    cell.detailTextLabel.text = [NSString stringWithFormat:@"%02ld   /   %@",(long)index.row+1,path.pathExtension.uppercaseString];
-    cell.detailTextLabel.textColor = rgb(0xb2aabe);
+    cell.textLabel.textColor = current ? rgb(0xefd184) : rgb(0xf5ebd9);
+    cell.detailTextLabel.text = path.pathExtension.uppercaseString;
+    cell.detailTextLabel.textColor = rgb(0xc2b59a);
     return cell;
 }
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)index {

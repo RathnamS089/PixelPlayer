@@ -9,7 +9,7 @@ enum PlaybackSmokeFixture {
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: folder) }
-            let fixtures = [("Playback Check A", 12), ("Playback Check B", 16)]
+            let fixtures = [("Playback Check A", 45), ("Playback Check B", 60)]
             let urls = try fixtures.map { name, seconds in
                 let url = folder.appendingPathComponent(name).appendingPathExtension("wav")
                 try silence(seconds: seconds).write(to: url)

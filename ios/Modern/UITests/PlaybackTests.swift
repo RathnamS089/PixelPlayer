@@ -21,6 +21,11 @@ final class PlaybackTests: XCTestCase {
         transport.tap()
         XCTAssertEqual(transport.label, "Pause")
 
+        let libraryAttachment = XCTAttachment(screenshot: app.screenshot())
+        libraryAttachment.name = "iOS 27 Library"
+        libraryAttachment.lifetime = .keepAlways
+        add(libraryAttachment)
+
         app.buttons["Now playing, Playback Check A"].tap()
         XCTAssertTrue(app.staticTexts["Now Playing"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.sliders["Playback position"].exists)
