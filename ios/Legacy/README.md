@@ -19,7 +19,7 @@ xcrun simctl launch booted org.pixelplayer.legacy
 xcrun simctl get_app_container booted org.pixelplayer.legacy data
 ```
 
-Copy local files into the printed container's Documents folder. On a device use iTunes File Sharing for PixelPlayer. Tap Rescan. Tap the track title in the mini-player to open Now Playing. The player lists files by filename and searches nested folders for MP3, M4A, AAC, WAV, AIFF, AIF and CAF. Codec support depends on the device. Protected tracks and the system Music database are outside this version.
+Copy local files into the printed container's Documents folder. On a device use iTunes File Sharing for PixelPlayer. Tap Rescan. Tap the track title in the mini-player to open Now Playing. Swipe left or right on the cover to skip tracks, or swipe down to return to the library. The player lists files by filename and searches nested folders for MP3, M4A, AAC, WAV, AIFF, AIF and CAF. Codec support depends on the device. Protected tracks and the system Music database are outside this version.
 
 To check playback, add two short unprotected files, select one, pause, resume and seek. Check that Next wraps at the end, Prev returns to the other file and Repeat one restarts the current file. Remove both files and rescan to check the empty state.
 

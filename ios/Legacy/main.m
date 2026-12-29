@@ -12,22 +12,44 @@ static NSString *clockText(NSTimeInterval seconds) {
 
 @interface Sleeve : UIView {
     UIImage *cover;
+    AVURLAsset *coverAsset;
 }
 - (void)loadCoverForPath:(NSString *)path;
 @end
 @implementation Sleeve
 - (void)loadCoverForPath:(NSString *)path {
     cover = nil;
-    if (path) {
-        AVURLAsset *asset = [AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:path] options:nil];
-        for (AVMetadataItem *item in asset.commonMetadata) {
-            if ([item.commonKey isEqual:AVMetadataCommonKeyArtwork] && item.dataValue) {
-                cover = [UIImage imageWithData:item.dataValue];
-                if (cover) break;
+    coverAsset = nil;
+    [self setNeedsDisplay];
+    if (!path) return;
+
+    AVURLAsset *asset = [AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:path] options:nil];
+    coverAsset = asset;
+    [asset loadValuesAsynchronouslyForKeys:@[@"commonMetadata"] completionHandler:^{
+        UIImage *image = nil;
+        if ([asset statusOfValueForKey:@"commonMetadata" error:NULL] == AVKeyValueStatusLoaded) {
+            for (AVMetadataItem *item in asset.commonMetadata) {
+                if ([item.commonKey isEqual:AVMetadataCommonKeyArtwork]) {
+                    NSData *data = item.dataValue;
+                    if (data) image = [UIImage imageWithData:data];
+                    if (image) break;
+                }
             }
         }
-    }
-    [self setNeedsDisplay];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (coverAsset != asset) return;
+            coverAsset = nil;
+            if (!image) return;
+            [UIView transitionWithView:self duration:0.22
+                               options:UIViewAnimationOptionTransitionCrossDissolve |
+                                       UIViewAnimationOptionAllowUserInteraction
+                            animations:^{
+                cover = image;
+                [self setNeedsDisplay];
+                [self.layer displayIfNeeded];
+            } completion:nil];
+        });
+    }];
 }
 - (void)drawRect:(CGRect)rect {
     if (cover && cover.size.width > 0 && cover.size.height > 0) {
@@ -40,14 +62,19 @@ static NSString *clockText(NSTimeInterval seconds) {
     CGFloat side = self.bounds.size.width;
     CGContextRef c = UIGraphicsGetCurrentContext();
     CGContextScaleCTM(c,side/100,side/100);
-    [rgb(0x3d3521) setFill];
+    [rgb(0x2c261a) setFill];
     UIRectFill(CGRectMake(0,0,100,100));
-    [rgb(0xefd184) setFill];
-    CGContextFillEllipseInRect(c,CGRectMake(32,58,16,12));
-    CGContextFillEllipseInRect(c,CGRectMake(57,49,16,12));
-    UIRectFill(CGRectMake(44,34,4,30));
-    UIRectFill(CGRectMake(69,25,4,30));
-    UIRectFill(CGRectMake(44,30,29,7));
+    [rgb(0x151715) setFill];
+    CGContextFillEllipseInRect(c,CGRectMake(9,9,82,82));
+    [rgb(0x535041) setStroke];
+    CGContextSetLineWidth(c,0.6);
+    for (CGFloat inset = 13; inset < 35; inset += 3.6) {
+        CGContextStrokeEllipseInRect(c,CGRectMake(inset,inset,100-2*inset,100-2*inset));
+    }
+    [rgb(0xb7d0a9) setFill];
+    CGContextFillEllipseInRect(c,CGRectMake(35,35,30,30));
+    [rgb(0x1e271e) setFill];
+    CGContextFillEllipseInRect(c,CGRectMake(47,47,6,6));
 }
 @end
 
@@ -120,6 +147,9 @@ static NSString *clockText(NSTimeInterval seconds) {
     art.clipsToBounds = YES;
     art.contentMode = UIViewContentModeRedraw;
     [panel addSubview:art];
+    [self addSwipe:UISwipeGestureRecognizerDirectionLeft action:@selector(swipeNext:)];
+    [self addSwipe:UISwipeGestureRecognizerDirectionRight action:@selector(swipePrevious:)];
+    [self addSwipe:UISwipeGestureRecognizerDirectionDown action:@selector(swipeDown:)];
     detail = [self label:12 color:0xcdbb83 in:panel];
     titleLabel = [self label:15 color:0xf5dc9b in:panel];
     elapsed = [self label:12 color:0xefd184 in:panel];
@@ -213,9 +243,31 @@ static NSString *clockText(NSTimeInterval seconds) {
     play.layer.cornerRadius = expanded ? 16 : 22;
     titleLabel.font = [UIFont boldSystemFontOfSize:expanded ? 21 : 14];
 }
+- (void)addSwipe:(UISwipeGestureRecognizerDirection)direction action:(SEL)action {
+    UISwipeGestureRecognizer *gesture = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:action];
+    gesture.direction = direction;
+    [art addGestureRecognizer:gesture];
+}
+- (void)swipeNext:(UISwipeGestureRecognizer *)gesture {
+    if (expanded) [self forward];
+}
+- (void)swipePrevious:(UISwipeGestureRecognizer *)gesture {
+    if (expanded) [self previous];
+}
+- (void)swipeDown:(UISwipeGestureRecognizer *)gesture {
+    if (expanded) [self togglePlayer];
+}
 - (void)togglePlayer {
+    if (!songs.count) return;
+    [self.view layoutIfNeeded];
     expanded = !expanded;
     [self.view setNeedsLayout];
+    [UIView animateWithDuration:0.28 delay:0
+                       options:UIViewAnimationOptionCurveEaseInOut |
+                               UIViewAnimationOptionBeginFromCurrentState |
+                               UIViewAnimationOptionAllowUserInteraction
+                    animations:^{ [self.view layoutIfNeeded]; }
+                    completion:nil];
 }
 - (void)rebuildShuffleOrder {
     NSMutableArray *queue = [NSMutableArray arrayWithArray:songs];
